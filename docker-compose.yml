@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  # PostgreSQL with PostGIS extension for spatial queries
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: dreamcar-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dreamcar
+      POSTGRES_PASSWORD: dreamcar_password
+      POSTGRES_DB: dreamcar_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  # Meilisearch for typo-tolerant fuzzy search
+  meilisearch:
+    image: getmeili/meilisearch:v1.6
+    container_name: dreamcar-meilisearch
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: masterKey
+      MEILI_NO_ANALYTICS: "true"
+    ports:
+      - "7700:7700"
+    volumes:
+      - meili_data:/meili_data
+
+  # Redis for query and geocode caching
+  redis:
+    image: redis:7-alpine
+    container_name: dreamcar-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # FastAPI Backend Service
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: dreamcar-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://dreamcar:dreamcar_password@postgres:5432/dreamcar_db
+      MEILISEARCH_URL: http://meilisearch:7700
+      MEILISEARCH_KEY: masterKey
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      - postgres
+      - meilisearch
+      - redis
+
+  # Next.js Frontend Service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: dreamcar-frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000/api
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  meili_data:
+  redis_data:
